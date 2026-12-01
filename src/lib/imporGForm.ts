@@ -353,12 +353,21 @@ export function bacaStatusIsian(teks: string): StatusIsianForm | null {
   const t = norm(teks)
   if (!t) return null
   if (/(sakit|\bs\b)/.test(t)) return 'sakit'
-  if (/(izin|ijin|\bi\b|tidak hadir|berhalangan)/.test(t)) return 'izin'
-  if (/(pulang|\btp\b)/.test(t)) return /(telat|terlambat)/.test(t) ? 'telat' : 'pulang'
-  if (/(telat|terlambat)/.test(t)) return 'telat'
-  if (/(hadir|datang|\bh\b|^ya\b)/.test(t)) return 'hadir'
+  if (/(izin|ijin|\bi\b|berhalangan|absen)/.test(t) || TIDAK_HADIR.test(t)) return 'izin'
+  if (/(pulang|\btp\b)/.test(t)) return /(telat|terlambat|susul|nyusul)/.test(t) ? 'telat' : 'pulang'
+  if (/(telat|terlambat|susul|nyusul|\blate\b)/.test(t)) return 'telat'
+  if (/(hadir|datang|\bh\b|^ya\b|on ?time|tepat waktu)/.test(t)) return 'hadir'
   return null
 }
+
+/**
+ * 1 Des 2026 — "tidak hadir" dengan salah ketik dan variasinya. Form Rencana
+ * Kehadiran P10 (1 Des) memakai pilihan "Tidah Hadir" — dulu jatuh ke `hadir`
+ * karena hanya "tidak hadir" yang dikenali, sehingga anak yang izin terbaca
+ * hadir. Juga "tidak bisa hadir", "tdk hadir", "gak ikut", "belum bisa datang".
+ */
+const TIDAK_HADIR =
+  /\b(tidak|tidah|tidal|tisak|tdk|tak|gak|ga|gk|nggak|enggak|ndak|belum)\s+(bisa\s+|dapat\s+|akan\s+)?(hadir|datang|ikut)\b/
 
 /**
  * v2.13 — keterangan telat/pulang awal dari satu isian Form gabungan
