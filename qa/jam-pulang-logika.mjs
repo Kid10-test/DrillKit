@@ -80,6 +80,13 @@ cek('status: Datang terlambat', bacaStatusIsian('Datang terlambat') === 'telat')
 cek('status: Pulang lebih awal', bacaStatusIsian('Pulang lebih awal') === 'pulang')
 cek('status: kode H / I / S / TP', bacaStatusIsian('H') === 'hadir' && bacaStatusIsian('I') === 'izin' && bacaStatusIsian('S') === 'sakit' && bacaStatusIsian('TP') === 'pulang')
 cek('status: kosong / tak dikenal → null', bacaStatusIsian('') === null && bacaStatusIsian('lainnya') === null)
+// 1 Des 2026 — pilihan Form Rencana Kehadiran P10 (1 Des): Ontime / Menyusul / Tidah Hadir.
+cek('status: Ontime / On time / Tepat waktu → hadir', ['Ontime', 'On time', 'Tepat waktu'].every((x) => bacaStatusIsian(x) === 'hadir'))
+cek('status: Menyusul / Nyusul → telat', bacaStatusIsian('Menyusul') === 'telat' && bacaStatusIsian('nyusul') === 'telat')
+cek('status: "Tidah Hadir" (salah ketik) → izin, bukan hadir', bacaStatusIsian('Tidah Hadir') === 'izin', String(bacaStatusIsian('Tidah Hadir')))
+cek('status: tidak bisa hadir / tdk hadir / gak ikut / belum bisa datang → izin', ['Tidak bisa hadir', 'tdk hadir', 'gak ikut', 'Belum bisa datang', 'Absen'].every((x) => bacaStatusIsian(x) === 'izin'))
+cek('status: "Hadir, tidak telat" tetap hadir/telat lama (bukan izin)', bacaStatusIsian('Hadir tepat waktu') === 'hadir')
+cek('status: menyusul lalu pulang duluan → telat', bacaStatusIsian('Menyusul & pulang duluan') === 'telat')
 
 const ANG = [
   { id: 'm1', name: 'Budi Santoso', active: true },
@@ -225,6 +232,26 @@ cek('P4: Rina ("belum tau") & Dewi — hanya Dewi yang punya keterangan', !h4.ke
 const rxf = { ...rx, formPresensi: true, pulangAt: new Date(2026, 10, 19, 19, 0).getTime() }
 cek('P4: sesudah absen fisik pulang 19.00 → pulang awal berjatah (alasan + bukti dari Form)', statusDatang(rxf, P4, AI) === 'jatah', statusDatang(rxf, P4, AI))
 cek('P4: tanpa jam di Form izin/presensi berkolom jam, perilaku lama', rencanakanImporForm({ ...opsi('presensi') })[3].keterangan?.jamPulang === 1150)
+
+console.log('== Form Rencana Kehadiran P10 (Ontime / Menyusul / Tidah Hadir) ==')
+const judulP10 = ['Timestamp', 'Nama CAB', 'Tanggal Latihan ', 'Kelompok', 'Section', 'Status Kehadiran', 'Alasan Menyusul (Sertakan jam menyusul. Maksimal menyusul 18.30)', 'Alasan Tidak Hadir (Sertakan alasan yang jelas.)', 'Bukti Alasan Menyusul & Tidak Hadir (WAJIB CANTUMKAN BUKTI ALASAN MENYUSUL/TIDAK HADIR)']
+const b10 = (nama, status, susul, absen, bukti = '') => ['18/11/2026 10:00:00', nama, 'Kamis, 19 November 2026', 'Emerald', 'Perkusi', status, susul, absen, bukti]
+const baris10 = [
+  b10('Budi Santoso', 'Ontime', '-', '-'),
+  b10('Rina Putri', 'Menyusul', 'bentrok jadwal sesi 4, 18.30', '-', 'https://drive.google.com/open?id=r1'),
+  b10('Yohanes Bayu', 'Tidah Hadir', '_', 'Tentoring UAS Statistika', 'https://drive.google.com/open?id=y1'),
+  b10('Dewi Lestari', 'Menyusul', 'tidak menentu', '-'),
+]
+const peta10 = tebakKolomGForm(judulP10)
+const o10 = (jenis) => ({ jenis, baris: baris10, peta: peta10, urutan: 'dmy', anggota: ANG, sesi: [P4], catatan: [], kategori: KAT })
+const iz10 = rencanakanImporForm(o10('izin'))
+cek('P10 izin: hanya Yohanes (Tidah Hadir) yang jadi izin', iz10.filter((b) => b.aksi === 'tambah').map((b) => b.nama).join() === 'Yohanes Bayu', iz10.map((b) => b.nama + ':' + b.aksi).join(' | '))
+cek('P10 izin: Ontime & Menyusul dilewati sebagai bukan isian izin', iz10[0].aksi === 'lewati' && iz10[1].aksi === 'lewati' && iz10[3].aksi === 'lewati')
+const pr10 = rencanakanImporForm(o10('presensi'))
+cek('P10 presensi: Yohanes tidak ikut terhitung mengisi presensi', pr10[2].aksi === 'lewati', pr10[2].aksi + ' ' + pr10[2].pesan)
+cek('P10 presensi: Ontime → isian tanpa keterangan', pr10[0].aksi === 'tambah' && pr10[0].keterangan === undefined)
+cek('P10 presensi: Menyusul 18.30 → keterangan telat jam 18.30 + bukti', pr10[1].keterangan?.status === 'telat' && pr10[1].keterangan.jamDatang === 1110 && pr10[1].keterangan.bukti?.includes('id=r1'), JSON.stringify(pr10[1].keterangan))
+cek('P10 presensi: Menyusul "tidak menentu" → telat tanpa jam', pr10[3].keterangan?.status === 'telat' && pr10[3].keterangan.jamDatang === undefined, JSON.stringify(pr10[3].keterangan))
 
 console.log(`\n${lulus} lulus, ${gagal.length} gagal`)
 if (gagal.length) process.exit(1)
