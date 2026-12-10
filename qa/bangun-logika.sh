@@ -119,6 +119,8 @@ rakit src/lib/partiturBunyi.ts  partiturBunyi
 rakit src/lib/perkusiAlat.ts      perkusiAlat
 rakit src/lib/perkusiSticking.ts  perkusiSticking
 rakit src/lib/pemanasanPerkusi.ts pemanasanPerkusi
+# Roadmap Battery: registri lokal C.1, denominator, dan gerbang yang berstatus rencana.
+rakit src/lib/kurikulumBattery.ts kurikulumBattery
 # #14 — matriks setoran hafalan: jenjang bertahap, ringkasan kesiapan, & cetak A4 hex.
 rakit src/lib/setoran.ts        setoran
 # #15 — kolaborasi multi-pelatih seksi & log perubahan show otomatis (I1).

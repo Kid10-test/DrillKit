@@ -17,6 +17,9 @@
  *      ciphertext pribadi tidak menduplikasi revisi.
  *   7. Pemanasan Timing Grid: panjang kotak = sticking, aksen bergeser, latih
  *      tempo, `rapikanBirama` memangkas sticking.
+ *   8. Roadmap Battery: empat preset lama tetap utuh; registri enam keluarga
+ *      C.1, status mapping, denominator terpisah, gerbang tempo/mark time,
+ *      dan status kelulusan E.2 diuji sebagai metadata rencana.
  *
  * Pakai: bash qa/bangun-logika.sh && node qa/perkusi-logika.mjs
  */
@@ -40,6 +43,22 @@ import { siapTerbitLengkap, muatBerkasTerbit, bukaDataPribadi } from '/tmp/terbi
 import { buatKunciBaru } from '/tmp/kunci.mjs'
 import { ringkasMusicXml } from '/tmp/partitur.mjs'
 import { DAFTAR_PEMANASAN_PERKUSI, susunPemanasanPerkusi } from '/tmp/pemanasanPerkusi.mjs'
+import {
+  ATURAN_KURIKULUM_BATTERY,
+  DENOMINATOR_TARGET_BATTERY,
+  REGISTRI_C1,
+  bolehLanjutKePengantar4A,
+  bolehMulaiMarkTime,
+  denominatorCakupanMP101,
+  denominatorE1,
+  denominatorPaketMusimLevel2,
+  denominatorProgresC1L1,
+  denominatorProgresMP101L1,
+  hitungCakupanMateri,
+  hitungSelPemainTuntas,
+  statusKelulusanE2,
+  tempoBerikutnya,
+} from '/tmp/kurikulumBattery.mjs'
 import { rapikanBirama } from '/tmp/metronome.mjs'
 import { SKOR_DRUMLINE } from './fikstur-perkusi.mjs'
 
@@ -199,7 +218,142 @@ console.log('== 7. Pemanasan Timing Grid ==')
   cek('52. Pola biasa tanpa sticking tetap tanpa sticking', !('sticking' in tanpa))
 }
 
-console.log(`\nRingkasan #28 Studio Perkusi: ${lulus} lulus, ${gagal.length} gagal`)
+console.log('== 8. Registri C.1, denominator, dan aturan Battery (semua berstatus rencana) ==')
+{
+  const presetBaseline = [
+    ['delapan-satu-tangan', '8 on a Hand', 100, 160],
+    ['aksen-bergeser', 'Aksen bergeser', 80, 132],
+    ['grid-4-2-1', 'Grid 4-2-1', 80, 140],
+    ['triplet-diddle', 'Triplet & diddle', 90, 150],
+  ]
+  cek(
+    '53. Empat preset lama tetap persis: ID, nama, tempo awal/tujuan',
+    JSON.stringify(DAFTAR_PEMANASAN_PERKUSI.map((d) => [d.id, d.nama, d.dari, d.ke])) === JSON.stringify(presetBaseline),
+  )
+
+  const idC1 = REGISTRI_C1.map((modul) => modul.id)
+  cek(
+    '54. Registri C.1 berisi enam keluarga dengan ID stabil dan unik',
+    JSON.stringify(idC1) === JSON.stringify([
+      'c1-legato-8s-accent-tap',
+      'c1-doubles-diddle',
+      'c1-paradiddle',
+      'c1-triplet-roll',
+      'c1-flam-accent-tap',
+      'c1-timing-check-pattern',
+    ]) && new Set(idC1).size === idC1.length,
+  )
+
+  const idPresetLama = new Set(DAFTAR_PEMANASAN_PERKUSI.map((d) => d.id))
+  cek(
+    '55. Status rencana/rubrik/mapping eksplisit; tautan preset valid tetapi belum diverifikasi',
+    REGISTRI_C1.every((modul) =>
+      modul.status === 'direncanakan' &&
+      modul.statusMappingPreset === 'perlu_verifikasi' &&
+      modul.rubrik.status === 'perlu_verifikasi' &&
+      modul.sourceRef.length > 0 &&
+      modul.presetTerkait.every((id) => idPresetLama.has(id)),
+    ) && ATURAN_KURIKULUM_BATTERY.status === 'direncanakan',
+  )
+
+  const d = DENOMINATOR_TARGET_BATTERY
+  cek(
+    '56. E.1: 7 pemain × 5 Pad = 35 sel; ≥3 oleh dua penilai, tempo 100/80/80/100/100',
+    d.e1.pemain === 7 && d.e1.itemPad === 5 && denominatorE1() === 35 &&
+      d.e1.totalSel === 35 && d.e1.targetCakupanPersen === 100 &&
+      d.e1.nilaiLulusMinimum === 3 && d.e1.jumlahPenilai === 2 &&
+      JSON.stringify(d.e1.tempoBpmL1L5) === '[100,80,80,100,100]',
+  )
+
+  cek(
+    '57. MP101: cakupan materi 8/11 = 72,7%, terpisah dari progres pemain L1 41–42/56',
+    denominatorCakupanMP101() === 11 && d.mp101.cakupanMateri.nomorTercakup === 8 &&
+      hitungCakupanMateri(8, denominatorCakupanMP101()).persen === 72.7 &&
+      d.mp101.progresPemainL1.pemain === 7 && d.mp101.progresPemainL1.nomor === 8 &&
+      denominatorProgresMP101L1() === 56 && d.mp101.progresPemainL1.totalSel === 56 &&
+      d.mp101.progresPemainL1.harusPadaInstrumen &&
+      JSON.stringify(d.mp101.progresPemainL1.rentangTargetSelTuntas) === '[41,42]' &&
+      hitungSelPemainTuntas(41, denominatorProgresMP101L1()).persen === 73.2 &&
+      hitungSelPemainTuntas(42, denominatorProgresMP101L1()).persen === 75,
+  )
+
+  cek(
+    '58. C.1: minimum 31/42 = 73,8% @L1; Level 2 tetap paparan 1/6 pada ~80%, bukan lulus paket',
+    d.c1.pemain === 7 && d.c1.kategoriPemanasan === 6 &&
+      denominatorProgresC1L1() === 42 && d.c1.totalSel === 42 &&
+      d.c1.minimumSelTuntas === 31 && d.c1.tempo === 'L1' &&
+      hitungSelPemainTuntas(31, denominatorProgresC1L1()).persen === 73.8 &&
+      denominatorPaketMusimLevel2() === 6 && d.level2.paketFondasiDikenalkan === 1 &&
+      JSON.stringify(d.level2.targetPersenPaparan) === '[20,25]' &&
+      d.level2.tempoTargetRatio === 0.8 &&
+      JSON.stringify(d.level2.doronganTempoPada) === '["#1","#3A"]' &&
+      d.level2.status === 'paparan_fondasi_bukan_kelulusan_paket',
+  )
+
+  cek(
+    '59. Aturan kenaikan tempo: dua bersih berturut-turut → +5 BPM, tidak melampaui target',
+    ATURAN_KURIKULUM_BATTERY.kenaikanTempo.repetisiBersihMin === 2 &&
+      ATURAN_KURIKULUM_BATTERY.kenaikanTempo.kenaikanBpm === 5 &&
+      ATURAN_KURIKULUM_BATTERY.kenaikanTempo.bersihHarusBerturutTurut &&
+      tempoBerikutnya(70, 1, 90) === 70 && tempoBerikutnya(70, 2, 90) === 75 &&
+      tempoBerikutnya(88, 2, 90) === 90 && tempoBerikutnya(90, 2, 90) === 90,
+  )
+
+  cek(
+    '60. #2 resmi 80 BPM (90 Pekan 6 hanya stretch), matched grip, aturan safety T0 generik, dan duet Bass 2-line terjaga',
+    ATURAN_KURIKULUM_BATTERY.tempoMP101.nomor2TempoResmiBpm === 80 &&
+      ATURAN_KURIKULUM_BATTERY.tempoMP101.pekan6TargetKonsolidasiStretchRencanaBpm === 90 &&
+      ATURAN_KURIKULUM_BATTERY.gripBattery === 'matched-grip' &&
+      ATURAN_KURIKULUM_BATTERY.t0Safety.pesertaDasar === 2 &&
+      ATURAN_KURIKULUM_BATTERY.t0Safety.penggantiHanyaJikaT0Memerlukan &&
+      ATURAN_KURIKULUM_BATTERY.t0Safety.penggantiDiLuarKelompokDasar &&
+      ATURAN_KURIKULUM_BATTERY.duetBass.bass1.ukuran === '16/18-inch' &&
+      ATURAN_KURIKULUM_BATTERY.duetBass.bass1.register === 'high' &&
+      ATURAN_KURIKULUM_BATTERY.duetBass.bass2.ukuran === '20/22-inch' &&
+      ATURAN_KURIKULUM_BATTERY.duetBass.bass2.register === 'low' &&
+      JSON.stringify(ATURAN_KURIKULUM_BATTERY.duetBass.progresi) === '["unison-check","2s/4s-dengan-brint","lepas-brint-bertahap"]' &&
+      ATURAN_KURIKULUM_BATTERY.duetBass.tempoAwalSplitMaksimumBpm === 80 &&
+      ATURAN_KURIKULUM_BATTERY.duetBass.targetL1Bpm === 90 &&
+      ATURAN_KURIKULUM_BATTERY.duetBass.larangan.includes('partitur split 4–5 bass'),
+  )
+
+  cek(
+    '61. Score MP101 masih menunggu verifikasi; Diddles internal-only; cadence tetap backlog sampai 9 Feb 2027',
+    ATURAN_KURIKULUM_BATTERY.scoreMP101.status === 'perlu_verifikasi_tautan_salinan_vic_firth_mp101' &&
+      ATURAN_KURIKULUM_BATTERY.scoreMP101.jangkarSementara === 'Rubrik keluarga C.1/E.2 + Lembar Pengantar v2' &&
+      ATURAN_KURIKULUM_BATTERY.hakCiptaDiddles.status === 'referensi_visual_internal_pelatih_aspel_saja' &&
+      JSON.stringify(ATURAN_KURIKULUM_BATTERY.hakCiptaDiddles.sistemSuplemenPekan4) === '[2,5,6,7,8]' &&
+      ATURAN_KURIKULUM_BATTERY.hakCiptaDiddles.larangan.includes('Jangan menyalin') &&
+      ATURAN_KURIKULUM_BATTERY.cadence.bolehDibuatSebelum9Februari2027 === false,
+  )
+
+  cek(
+    '62. Gerbang Pengantar 3B→4A: wajib tepat 80 BPM dan dua repetisi bersih',
+    ATURAN_KURIKULUM_BATTERY.gerbangPengantar3BKe4A.tempoBpm === 80 &&
+      bolehLanjutKePengantar4A(79, 2) === false &&
+      bolehLanjutKePengantar4A(80, 1) === false &&
+      bolehLanjutKePengantar4A(80, 2) === true &&
+      bolehLanjutKePengantar4A(81, 2) === false,
+  )
+
+  cek(
+    '63. Gerbang mark time: mulai statis dan butuh dua repetisi bersih',
+    ATURAN_KURIKULUM_BATTERY.gerbangMarkTime.tahapAwal === 'statis' &&
+      bolehMulaiMarkTime(1) === false && bolehMulaiMarkTime(2) === true,
+  )
+
+  cek(
+    '64. Mapping status E.2: nonresmi/kosong belum dinilai; hasil resmi → lulus/belum lulus, tanpa persen',
+    d.e2.statusAwal === 'belum_dinilai' && d.e2.persentase === null &&
+      statusKelulusanE2() === 'belum_dinilai' &&
+      statusKelulusanE2({ tesResmi: false, lulus: true }) === 'belum_dinilai' &&
+      statusKelulusanE2({ tesResmi: 1, lulus: true }) === 'belum_dinilai' &&
+      statusKelulusanE2({ tesResmi: true, lulus: true }) === 'lulus' &&
+      statusKelulusanE2({ tesResmi: true, lulus: false }) === 'belum_lulus',
+  )
+}
+
+console.log(`\nRingkasan #28 Studio Perkusi + Roadmap Battery: ${lulus} lulus, ${gagal.length} gagal`)
 if (gagal.length) {
   console.log('Gagal:', gagal.join(' | '))
   process.exit(1)
